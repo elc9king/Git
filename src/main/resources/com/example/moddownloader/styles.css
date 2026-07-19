@@ -1,0 +1,157 @@
+.app-root {
+    -fx-background-color: #101418;
+    -fx-font-family: "Segoe UI", "Inter", sans-serif;
+    -fx-text-fill: #eef2f6;
+}
+
+.app-title {
+    -fx-font-size: 28px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #f4f7fb;
+}
+
+.toolbar {
+    -fx-background-color: #171d23;
+    -fx-background-radius: 8px;
+    -fx-padding: 12px;
+    -fx-border-color: #26313b;
+    -fx-border-radius: 8px;
+}
+
+.text-field,
+.password-field,
+.combo-box-base {
+    -fx-background-color: #0d1116;
+    -fx-border-color: #2b3844;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-text-fill: #eef2f6;
+    -fx-prompt-text-fill: #7d8b99;
+}
+
+.combo-box .list-cell {
+    -fx-text-fill: #eef2f6;
+    -fx-background-color: transparent;
+}
+
+.combo-box-popup .list-view {
+    -fx-background-color: #171d23;
+    -fx-border-color: #2b3844;
+}
+
+.button {
+    -fx-background-color: #26313b;
+    -fx-text-fill: #eef2f6;
+    -fx-background-radius: 6px;
+    -fx-border-radius: 6px;
+    -fx-padding: 8px 13px;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: #334250;
+}
+
+.primary-button,
+.button:default {
+    -fx-background-color: #2f8f83;
+    -fx-text-fill: #ffffff;
+}
+
+.primary-button:hover,
+.button:default:hover {
+    -fx-background-color: #38a699;
+}
+
+.icon-button {
+    -fx-min-width: 42px;
+    -fx-pref-width: 58px;
+    -fx-padding: 8px 0;
+    -fx-font-size: 15px;
+}
+
+.tab-pane {
+    -fx-background-color: #101418;
+}
+
+.tab-header-area .tab-header-background {
+    -fx-background-color: #101418;
+}
+
+.tab {
+    -fx-background-color: #171d23;
+    -fx-background-radius: 7px 7px 0 0;
+}
+
+.tab:selected {
+    -fx-background-color: #23303a;
+}
+
+.tab-label {
+    -fx-text-fill: #d7dee6;
+}
+
+.list-view {
+    -fx-background-color: #101418;
+    -fx-border-color: #26313b;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #eef2f6;
+    -fx-padding: 8px;
+}
+
+.list-cell:filled:hover {
+    -fx-background-color: #151b21;
+}
+
+.result-row,
+.download-row,
+.settings-card {
+    -fx-background-color: #171d23;
+    -fx-background-radius: 8px;
+    -fx-border-color: #26313b;
+    -fx-border-radius: 8px;
+    -fx-padding: 14px;
+}
+
+.item-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #f4f7fb;
+}
+
+.muted {
+    -fx-text-fill: #9aa8b5;
+    -fx-font-size: 12px;
+}
+
+.label {
+    -fx-text-fill: #dce3ea;
+}
+
+.field-label {
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #9aa8b5;
+}
+
+.mod-icon {
+    -fx-background-radius: 8px;
+}
+
+.progress-bar {
+    -fx-accent: #2f8f83;
+}
+
+.progress-bar .track {
+    -fx-background-color: #0d1116;
+}
+
+.status-bar {
+    -fx-background-color: #101418;
+    -fx-border-color: #26313b transparent transparent transparent;
+}

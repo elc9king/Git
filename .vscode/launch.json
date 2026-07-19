@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Run Minecraft Mod Downloader",
+      "request": "launch",
+      "mainClass": "com.example.moddownloader.Launcher",
+      "projectName": "minecraft-mod-downloader"
+    }
+  ]
+}
