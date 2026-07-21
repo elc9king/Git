@@ -40,6 +40,8 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -49,12 +51,14 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 import java.awt.Desktop;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 public final class MainView {
     private static final List<String> COMMON_VERSIONS = List.of(
@@ -179,6 +183,9 @@ public final class MainView {
         if (!mod.sourceUrl().isBlank()) {
             tags.getChildren().add(pill("Source available"));
         }
+        if (looksInstalled(mod)) {
+            tags.getChildren().add(pill("Installed"));
+        }
 
         VBox text = new VBox(7, title, meta, description, tags);
         HBox.setHgrow(text, Priority.ALWAYS);
@@ -189,11 +196,13 @@ public final class MainView {
         details.setOnAction(event -> showDetails(mod));
         Button open = iconButton("Open", "Open project page");
         open.setOnAction(event -> openUrl(mod.projectUrl()));
+        Button copy = iconButton("Copy", "Copy project link");
+        copy.setOnAction(event -> copyText(mod.projectUrl(), "Project link copied."));
         Button download = new Button("Download");
         download.getStyleClass().add("primary-button");
         download.setOnAction(event -> queueDownload(mod));
 
-        HBox actions = new HBox(8, favorite, details, open, download);
+        HBox actions = new HBox(8, favorite, details, open, copy, download);
         actions.setAlignment(Pos.CENTER_RIGHT);
         HBox row = new HBox(14, icon, text, actions);
         row.setAlignment(Pos.CENTER_LEFT);
@@ -208,6 +217,8 @@ public final class MainView {
     }
 
     private Parent downloadPane() {
+        Button openFolder = new Button("Open download folder");
+        openFolder.setOnAction(event -> openSelectedFolder());
         ListView<DownloadTaskInfo> list = new ListView<>(downloads);
         list.setPlaceholder(new Label("Downloads will appear here."));
         list.setCellFactory(view -> new ListCell<>() {
@@ -218,7 +229,9 @@ public final class MainView {
                 setGraphic(empty || item == null ? null : downloadRow(item));
             }
         });
-        return padded(list);
+        VBox box = new VBox(12, openFolder, list);
+        VBox.setVgrow(list, Priority.ALWAYS);
+        return padded(box);
     }
 
     private Parent downloadRow(DownloadTaskInfo item) {
@@ -270,6 +283,12 @@ public final class MainView {
     }
 
     private Parent historyPane() {
+        Button clear = new Button("Clear history");
+        clear.setOnAction(event -> {
+            history.clear();
+            persistQuietly();
+            statusLabel.setText("Download history cleared.");
+        });
         ListView<HistoryEntry> list = new ListView<>(history);
         list.setPlaceholder(new Label("Completed downloads appear here."));
         list.setCellFactory(view -> new ListCell<>() {
@@ -289,7 +308,9 @@ public final class MainView {
                 setGraphic(new VBox(5, title, meta, file));
             }
         });
-        return padded(list);
+        VBox box = new VBox(12, clear, list);
+        VBox.setVgrow(list, Priority.ALWAYS);
+        return padded(box);
     }
 
     private Parent updatesPane() {
@@ -324,13 +345,15 @@ public final class MainView {
         folderField.setEditable(false);
         Button choose = new Button("Choose folder");
         choose.setOnAction(event -> chooseFolder());
+        Button open = new Button("Open folder");
+        open.setOnAction(event -> openSelectedFolder());
         Button save = new Button("Save settings");
         save.getStyleClass().add("primary-button");
         save.setOnAction(event -> saveSettings());
         curseKeyField.setPromptText("CurseForge API key");
 
         VBox box = new VBox(14,
-                fieldGroup("Download folder", new HBox(10, folderField, choose)),
+                fieldGroup("Download folder", new HBox(10, folderField, choose, open)),
                 new Separator(),
                 fieldGroup("CurseForge API key", curseKeyField),
                 save);
@@ -431,11 +454,17 @@ public final class MainView {
             Button project = new Button("Project page");
             project.setOnAction(event -> openUrl(details.mod().projectUrl()));
             links.getChildren().add(project);
+            Button copyProject = new Button("Copy project URL");
+            copyProject.setOnAction(event -> copyText(details.mod().projectUrl(), "Project URL copied."));
+            links.getChildren().add(copyProject);
         }
         if (!details.sourceUrl().isBlank()) {
             Button source = new Button("Source code");
             source.setOnAction(event -> openUrl(details.sourceUrl()));
             links.getChildren().add(source);
+            Button copySource = new Button("Copy source URL");
+            copySource.setOnAction(event -> copyText(details.sourceUrl(), "Source URL copied."));
+            links.getChildren().add(copySource);
         }
         if (!details.issuesUrl().isBlank()) {
             Button issues = new Button("Issues");
@@ -597,6 +626,29 @@ public final class MainView {
         }
     }
 
+    private void openSelectedFolder() {
+        Path folder = selectedFolder();
+        if (folder == null || !Files.isDirectory(folder)) {
+            showError("Folder unavailable", "Choose a valid download folder first.");
+            return;
+        }
+        try {
+            Desktop.getDesktop().open(folder.toFile());
+        } catch (Exception e) {
+            showError("Could not open folder", e.getMessage());
+        }
+    }
+
+    private void copyText(String text, String message) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        ClipboardContent content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
+        statusLabel.setText(message);
+    }
+
     private String compactDownloads(long downloads) {
         if (downloads >= 1_000_000) {
             return String.format("%.1fM", downloads / 1_000_000.0);
@@ -612,6 +664,32 @@ public final class MainView {
             return "No long description was provided by the platform.";
         }
         return description.replaceAll("(?m)^#{1,6}\\s*", "").trim();
+    }
+
+    private boolean looksInstalled(ModResult mod) {
+        Path folder = selectedFolder();
+        if (folder == null || !Files.isDirectory(folder)) {
+            return false;
+        }
+        String titleToken = installToken(mod.title());
+        String slugToken = installToken(mod.slug());
+        try (var stream = Files.list(folder)) {
+            return stream
+                    .map(path -> path.getFileName().toString().toLowerCase(Locale.ROOT))
+                    .filter(fileName -> fileName.endsWith(".jar"))
+                    .anyMatch(fileName -> (!titleToken.isBlank() && fileName.contains(titleToken))
+                            || (!slugToken.isBlank() && fileName.contains(slugToken)));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String installToken(String value) {
+        if (value == null) {
+            return "";
+        }
+        String normalized = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "");
+        return normalized.length() > 5 ? normalized.substring(0, 5) : normalized;
     }
 
     private String joinPreview(List<String> values) {
