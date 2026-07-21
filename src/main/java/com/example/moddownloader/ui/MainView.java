@@ -7,6 +7,7 @@ import com.example.moddownloader.model.DownloadTaskInfo;
 import com.example.moddownloader.model.FavoriteEntry;
 import com.example.moddownloader.model.HistoryEntry;
 import com.example.moddownloader.model.Loader;
+import com.example.moddownloader.model.ModDetails;
 import com.example.moddownloader.model.ModResult;
 import com.example.moddownloader.model.ModSource;
 import com.example.moddownloader.model.SearchCriteria;
@@ -25,6 +26,7 @@ import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -33,6 +35,7 @@ import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Separator;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
@@ -55,7 +58,9 @@ import java.util.List;
 
 public final class MainView {
     private static final List<String> COMMON_VERSIONS = List.of(
-            "", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4", "1.21.1", "1.20.6", "1.20.4", "1.20.1", "1.19.4", "1.18.2", "1.16.5");
+            "", "1.21.11", "1.21.10", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4",
+            "1.21.1", "1.20.6", "1.20.4", "1.20.1", "1.19.4", "1.18.2", "1.16.5",
+            "26.2", "26.1.2", "26.1.1", "26.1");
 
     private final Stage stage;
     private final SettingsService settingsService = new SettingsService();
@@ -99,6 +104,8 @@ public final class MainView {
     private VBox header() {
         Label title = new Label("Minecraft Mod Downloader");
         title.getStyleClass().add("app-title");
+        Label subtitle = new Label("Search, inspect, and download mods from Modrinth and CurseForge.");
+        subtitle.getStyleClass().add("app-subtitle");
         searchField.setPromptText("Search mods");
         searchField.setOnAction(event -> runSearch());
         searchField.getStyleClass().add("search-field");
@@ -115,8 +122,9 @@ public final class MainView {
         filters.getStyleClass().add("toolbar");
         HBox.setHgrow(searchField, Priority.ALWAYS);
 
-        VBox header = new VBox(14, title, filters);
-        header.setPadding(new Insets(22, 24, 12, 24));
+        VBox heading = new VBox(4, title, subtitle);
+        VBox header = new VBox(16, heading, filters);
+        header.setPadding(new Insets(24, 26, 14, 26));
         return header;
     }
 
@@ -153,8 +161,8 @@ public final class MainView {
 
     private Parent resultRow(ModResult mod) {
         ImageView icon = new ImageView();
-        icon.setFitWidth(54);
-        icon.setFitHeight(54);
+        icon.setFitWidth(62);
+        icon.setFitHeight(62);
         icon.getStyleClass().add("mod-icon");
         if (!mod.iconUrl().isBlank()) {
             icon.setImage(new Image(mod.iconUrl(), true));
@@ -166,24 +174,37 @@ public final class MainView {
         meta.getStyleClass().add("muted");
         Label description = new Label(mod.description());
         description.setWrapText(true);
+        description.getStyleClass().add("result-description");
+        HBox tags = new HBox(8, pill(mod.source().toString()), pill(compactDownloads(mod.downloads()) + " downloads"));
+        if (!mod.sourceUrl().isBlank()) {
+            tags.getChildren().add(pill("Source available"));
+        }
 
-        VBox text = new VBox(5, title, meta, description);
+        VBox text = new VBox(7, title, meta, description, tags);
         HBox.setHgrow(text, Priority.ALWAYS);
 
         Button favorite = iconButton("+", "Add to favorites");
         favorite.setOnAction(event -> addFavorite(mod));
+        Button details = new Button("Details");
+        details.setOnAction(event -> showDetails(mod));
         Button open = iconButton("Open", "Open project page");
         open.setOnAction(event -> openUrl(mod.projectUrl()));
         Button download = new Button("Download");
         download.getStyleClass().add("primary-button");
         download.setOnAction(event -> queueDownload(mod));
 
-        HBox actions = new HBox(8, favorite, open, download);
+        HBox actions = new HBox(8, favorite, details, open, download);
         actions.setAlignment(Pos.CENTER_RIGHT);
         HBox row = new HBox(14, icon, text, actions);
         row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("result-row");
         return row;
+    }
+
+    private Label pill(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("pill");
+        return label;
     }
 
     private Parent downloadPane() {
@@ -370,6 +391,70 @@ public final class MainView {
                 }));
     }
 
+    private void showDetails(ModResult mod) {
+        setBusy(true, "Loading details...");
+        CompletableFutureUtil.runAsync(() -> searchService.clientFor(mod.source()).details(mod))
+                .whenComplete((details, throwable) -> Platform.runLater(() -> {
+                    setBusy(false, throwable == null ? "Details loaded." : "Could not load details.");
+                    if (throwable != null) {
+                        showError("Could not load details", rootCause(throwable).getMessage());
+                    } else {
+                        openDetailsDialog(details);
+                    }
+                }));
+    }
+
+    private void openDetailsDialog(ModDetails details) {
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.setTitle(details.mod().title());
+        dialog.initOwner(stage);
+        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        dialog.getDialogPane().getStylesheets().add(getClass().getResource("/com/example/moddownloader/styles.css").toExternalForm());
+        dialog.getDialogPane().getStyleClass().add("details-dialog");
+
+        Label title = new Label(details.mod().title());
+        title.getStyleClass().add("dialog-title");
+        Label meta = new Label(details.mod().source() + " | " + details.mod().author() + " | " + compactDownloads(details.mod().downloads()) + " downloads");
+        meta.getStyleClass().add("muted");
+        TextArea description = new TextArea(cleanDescription(details.longDescription()));
+        description.setWrapText(true);
+        description.setEditable(false);
+        description.getStyleClass().add("details-description");
+
+        HBox detailTags = new HBox(8);
+        detailTags.getChildren().add(pill("Versions: " + joinPreview(details.gameVersions())));
+        detailTags.getChildren().add(pill("Loaders: " + joinPreview(details.loaders())));
+        detailTags.getChildren().add(pill("Categories: " + joinPreview(details.categories())));
+
+        HBox links = new HBox(8);
+        if (!details.mod().projectUrl().isBlank()) {
+            Button project = new Button("Project page");
+            project.setOnAction(event -> openUrl(details.mod().projectUrl()));
+            links.getChildren().add(project);
+        }
+        if (!details.sourceUrl().isBlank()) {
+            Button source = new Button("Source code");
+            source.setOnAction(event -> openUrl(details.sourceUrl()));
+            links.getChildren().add(source);
+        }
+        if (!details.issuesUrl().isBlank()) {
+            Button issues = new Button("Issues");
+            issues.setOnAction(event -> openUrl(details.issuesUrl()));
+            links.getChildren().add(issues);
+        }
+        if (!details.wikiUrl().isBlank()) {
+            Button wiki = new Button("Wiki");
+            wiki.setOnAction(event -> openUrl(details.wikiUrl()));
+            links.getChildren().add(wiki);
+        }
+
+        VBox content = new VBox(12, title, meta, detailTags, description, links);
+        content.setPadding(new Insets(18));
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().setPrefSize(760, 620);
+        dialog.showAndWait();
+    }
+
     private void startDownload(DownloadCandidate candidate, Path folder) {
         DownloadTaskInfo info = new DownloadTaskInfo(candidate.mod().title(), candidate.fileName());
         downloads.add(0, info);
@@ -520,6 +605,20 @@ public final class MainView {
             return String.format("%.1fk", downloads / 1_000.0);
         }
         return Long.toString(downloads);
+    }
+
+    private String cleanDescription(String description) {
+        if (description == null || description.isBlank()) {
+            return "No long description was provided by the platform.";
+        }
+        return description.replaceAll("(?m)^#{1,6}\\s*", "").trim();
+    }
+
+    private String joinPreview(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return "Unknown";
+        }
+        return values.stream().limit(6).reduce((left, right) -> left + ", " + right).orElse("Unknown");
     }
 
     private String formatInstant(Instant instant) {

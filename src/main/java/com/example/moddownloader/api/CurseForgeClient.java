@@ -2,6 +2,7 @@ package com.example.moddownloader.api;
 
 import com.example.moddownloader.model.DownloadCandidate;
 import com.example.moddownloader.model.Loader;
+import com.example.moddownloader.model.ModDetails;
 import com.example.moddownloader.model.ModResult;
 import com.example.moddownloader.model.ModSource;
 import com.example.moddownloader.model.SearchCriteria;
@@ -55,10 +56,26 @@ public final class CurseForgeClient implements ModApiClient {
                     item.path("summary").asText(),
                     icon,
                     item.path("links").path("websiteUrl").asText(""),
+                    item.path("links").path("sourceUrl").asText(""),
                     item.path("downloadCount").asLong(0),
                     ModSource.CURSEFORGE));
         }
         return results;
+    }
+
+    @Override
+    public ModDetails details(ModResult mod) throws ApiException {
+        JsonNode project = http.get(BASE_URL + "/mods/" + HttpJsonClient.enc(mod.id()), headers()).path("data");
+        JsonNode description = http.get(BASE_URL + "/mods/" + HttpJsonClient.enc(mod.id()) + "/description", headers());
+        return new ModDetails(
+                withProjectLinks(mod, project),
+                stripHtml(description.path("data").asText(mod.description())),
+                project.path("links").path("sourceUrl").asText(""),
+                project.path("links").path("issuesUrl").asText(""),
+                project.path("links").path("wikiUrl").asText(""),
+                toCategoryList(project.path("categories")),
+                toTextList(project.path("latestFilesIndexes"), "gameVersion"),
+                toTextList(project.path("latestFilesIndexes"), "modLoader"));
     }
 
     @Override
@@ -114,5 +131,59 @@ public final class CurseForgeClient implements ModApiClient {
             case NEOFORGE -> 6;
             case ANY -> 0;
         };
+    }
+
+    private ModResult withProjectLinks(ModResult mod, JsonNode project) {
+        return new ModResult(
+                mod.id(),
+                mod.slug(),
+                project.path("name").asText(mod.title()),
+                mod.author(),
+                project.path("summary").asText(mod.description()),
+                mod.iconUrl(),
+                project.path("links").path("websiteUrl").asText(mod.projectUrl()),
+                project.path("links").path("sourceUrl").asText(mod.sourceUrl()),
+                project.path("downloadCount").asLong(mod.downloads()),
+                mod.source());
+    }
+
+    private List<String> toCategoryList(JsonNode node) {
+        List<String> values = new ArrayList<>();
+        if (node.isArray()) {
+            for (JsonNode item : node) {
+                String name = item.path("name").asText("");
+                if (!name.isBlank() && !values.contains(name)) {
+                    values.add(name);
+                }
+            }
+        }
+        return values;
+    }
+
+    private List<String> toTextList(JsonNode node, String field) {
+        List<String> values = new ArrayList<>();
+        if (node.isArray()) {
+            for (JsonNode item : node) {
+                String value = item.path(field).asText("");
+                if (!value.isBlank() && !values.contains(value)) {
+                    values.add(value);
+                }
+            }
+        }
+        return values;
+    }
+
+    private String stripHtml(String html) {
+        return html
+                .replaceAll("(?is)<(script|style).*?</\\1>", "")
+                .replaceAll("(?i)<br\\s*/?>", "\n")
+                .replaceAll("(?i)</p>", "\n\n")
+                .replaceAll("<[^>]+>", "")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .trim();
     }
 }

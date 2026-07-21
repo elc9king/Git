@@ -34,7 +34,7 @@ public final class UpdateChecker {
         SearchCriteria criteria = new SearchCriteria("", minecraftVersion, loader, ModSource.BOTH, 1);
         for (FavoriteEntry favorite : favorites) {
             ModSource source = ModSource.valueOf(favorite.source());
-            ModResult mod = new ModResult(favorite.modId(), "", favorite.title(), "", "", "", favorite.projectUrl(), 0, source);
+            ModResult mod = new ModResult(favorite.modId(), "", favorite.title(), "", "", "", favorite.projectUrl(), "", 0, source);
             String matchingFile = installedFiles.stream()
                     .filter(file -> file.toLowerCase().contains(simpleToken(favorite.title())))
                     .findFirst()

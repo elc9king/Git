@@ -8,6 +8,7 @@ public record ModResult(
         String description,
         String iconUrl,
         String projectUrl,
+        String sourceUrl,
         long downloads,
         ModSource source
 ) {

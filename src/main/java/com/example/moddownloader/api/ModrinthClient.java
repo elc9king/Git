@@ -1,6 +1,7 @@
 package com.example.moddownloader.api;
 
 import com.example.moddownloader.model.DownloadCandidate;
+import com.example.moddownloader.model.ModDetails;
 import com.example.moddownloader.model.ModResult;
 import com.example.moddownloader.model.ModSource;
 import com.example.moddownloader.model.SearchCriteria;
@@ -31,10 +32,25 @@ public final class ModrinthClient implements ModApiClient {
                     hit.path("description").asText(),
                     hit.path("icon_url").asText(""),
                     "https://modrinth.com/mod/" + hit.path("slug").asText(),
+                    "",
                     hit.path("downloads").asLong(0),
                     ModSource.MODRINTH));
         }
         return results;
+    }
+
+    @Override
+    public ModDetails details(ModResult mod) throws ApiException {
+        JsonNode project = http.get(BASE_URL + "/project/" + HttpJsonClient.enc(mod.id()), Map.of());
+        return new ModDetails(
+                withProjectLinks(mod, project),
+                project.path("body").asText(mod.description()),
+                project.path("source_url").asText(""),
+                project.path("issues_url").asText(""),
+                project.path("wiki_url").asText(""),
+                toTextList(project.path("categories")),
+                toTextList(project.path("game_versions")),
+                toTextList(project.path("loaders")));
     }
 
     @Override
@@ -92,5 +108,29 @@ public final class ModrinthClient implements ModApiClient {
             groups.add("[\"versions:" + criteria.minecraftVersion() + "\"]");
         }
         return "[" + String.join(",", groups) + "]";
+    }
+
+    private ModResult withProjectLinks(ModResult mod, JsonNode project) {
+        return new ModResult(
+                mod.id(),
+                mod.slug(),
+                project.path("title").asText(mod.title()),
+                mod.author(),
+                project.path("description").asText(mod.description()),
+                project.path("icon_url").asText(mod.iconUrl()),
+                "https://modrinth.com/mod/" + project.path("slug").asText(mod.slug()),
+                project.path("source_url").asText(mod.sourceUrl()),
+                project.path("downloads").asLong(mod.downloads()),
+                mod.source());
+    }
+
+    private List<String> toTextList(JsonNode node) {
+        List<String> values = new ArrayList<>();
+        if (node.isArray()) {
+            for (JsonNode item : node) {
+                values.add(item.asText());
+            }
+        }
+        return values;
     }
 }
