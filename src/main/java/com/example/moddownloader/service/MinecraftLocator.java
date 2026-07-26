@@ -10,8 +10,20 @@ public final class MinecraftLocator {
     }
 
     public static Optional<Path> detectModsFolder() {
+        return detectFolder("mods");
+    }
+
+    public static Optional<Path> detectShaderFolder() {
+        return detectFolder("shaderpacks");
+    }
+
+    public static Optional<Path> detectResourcePackFolder() {
+        return detectFolder("resourcepacks");
+    }
+
+    private static Optional<Path> detectFolder(String child) {
         Path minecraft = detectMinecraftFolder();
-        Path mods = minecraft.resolve("mods");
+        Path mods = minecraft.resolve(child);
         try {
             Files.createDirectories(mods);
         } catch (Exception ignored) {

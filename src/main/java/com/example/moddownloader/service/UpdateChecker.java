@@ -31,7 +31,9 @@ public final class UpdateChecker {
             updates.add(new UpdateEntry("Installed mods", "Local", "", "", "No .jar files were found in the selected folder."));
         }
 
-        SearchCriteria criteria = new SearchCriteria("", minecraftVersion, loader, ModSource.BOTH, 1);
+        SearchCriteria criteria = new SearchCriteria("", minecraftVersion, loader, ModSource.BOTH,
+                com.example.moddownloader.model.ContentType.MODS,
+                com.example.moddownloader.model.CategoryOption.ALL, 1);
         for (FavoriteEntry favorite : favorites) {
             ModSource source = ModSource.valueOf(favorite.source());
             ModResult mod = new ModResult(favorite.modId(), "", favorite.title(), "", "", "", favorite.projectUrl(), "", 0, source);

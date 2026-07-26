@@ -5,10 +5,14 @@ import java.util.List;
 
 public final class AppSettings {
     private String downloadFolder;
+    private String shaderFolder;
+    private String resourcePackFolder;
     private String curseForgeApiKey = "";
     private String minecraftVersion = "";
     private Loader loader = Loader.ANY;
     private ModSource source = ModSource.BOTH;
+    private ContentType contentType = ContentType.MODS;
+    private CategoryOption category = CategoryOption.ALL;
     private List<FavoriteEntry> favorites = new ArrayList<>();
     private List<HistoryEntry> history = new ArrayList<>();
 
@@ -18,6 +22,22 @@ public final class AppSettings {
 
     public void setDownloadFolder(String downloadFolder) {
         this.downloadFolder = downloadFolder;
+    }
+
+    public String getShaderFolder() {
+        return shaderFolder;
+    }
+
+    public void setShaderFolder(String shaderFolder) {
+        this.shaderFolder = shaderFolder;
+    }
+
+    public String getResourcePackFolder() {
+        return resourcePackFolder;
+    }
+
+    public void setResourcePackFolder(String resourcePackFolder) {
+        this.resourcePackFolder = resourcePackFolder;
     }
 
     public String getCurseForgeApiKey() {
@@ -50,6 +70,22 @@ public final class AppSettings {
 
     public void setSource(ModSource source) {
         this.source = source;
+    }
+
+    public ContentType getContentType() {
+        return contentType == null ? ContentType.MODS : contentType;
+    }
+
+    public void setContentType(ContentType contentType) {
+        this.contentType = contentType;
+    }
+
+    public CategoryOption getCategory() {
+        return category == null ? CategoryOption.ALL : category;
+    }
+
+    public void setCategory(CategoryOption category) {
+        this.category = category;
     }
 
     public List<FavoriteEntry> getFavorites() {

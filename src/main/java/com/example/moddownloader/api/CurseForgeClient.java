@@ -15,8 +15,6 @@ import java.util.function.Supplier;
 public final class CurseForgeClient implements ModApiClient {
     private static final String BASE_URL = "https://api.curseforge.com/v1";
     private static final int MINECRAFT_GAME_ID = 432;
-    private static final int MOD_CLASS_ID = 6;
-
     private final HttpJsonClient http = new HttpJsonClient();
     private final Supplier<String> apiKeySupplier;
 
@@ -27,11 +25,11 @@ public final class CurseForgeClient implements ModApiClient {
     @Override
     public List<ModResult> search(SearchCriteria criteria) throws ApiException {
         String url = BASE_URL + "/mods/search?gameId=" + MINECRAFT_GAME_ID
-                + "&classId=" + MOD_CLASS_ID
+                + "&classId=" + criteria.safeContentType().curseForgeClassId()
                 + "&pageSize=" + criteria.limit()
                 + "&sortField=2"
                 + "&sortOrder=desc"
-                + "&searchFilter=" + HttpJsonClient.enc(criteria.normalizedQuery());
+                + "&searchFilter=" + HttpJsonClient.enc(curseForgeQuery(criteria));
         if (criteria.hasMinecraftVersion()) {
             url += "&gameVersion=" + HttpJsonClient.enc(criteria.minecraftVersion());
         }
@@ -131,6 +129,14 @@ public final class CurseForgeClient implements ModApiClient {
             case NEOFORGE -> 6;
             case ANY -> 0;
         };
+    }
+
+    private String curseForgeQuery(SearchCriteria criteria) {
+        String query = criteria.normalizedQuery();
+        if (criteria.safeCategory().isFiltered()) {
+            return (query + " " + criteria.safeCategory().toString()).trim();
+        }
+        return query;
     }
 
     private ModResult withProjectLinks(ModResult mod, JsonNode project) {

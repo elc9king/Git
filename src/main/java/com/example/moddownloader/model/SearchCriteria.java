@@ -5,6 +5,8 @@ public record SearchCriteria(
         String minecraftVersion,
         Loader loader,
         ModSource source,
+        ContentType contentType,
+        CategoryOption category,
         int limit
 ) {
     public String normalizedQuery() {
@@ -16,6 +18,14 @@ public record SearchCriteria(
     }
 
     public boolean hasLoader() {
-        return loader != null && loader != Loader.ANY;
+        return loader != null && loader != Loader.ANY && contentType == ContentType.MODS;
+    }
+
+    public ContentType safeContentType() {
+        return contentType == null ? ContentType.MODS : contentType;
+    }
+
+    public CategoryOption safeCategory() {
+        return category == null ? CategoryOption.ALL : category;
     }
 }

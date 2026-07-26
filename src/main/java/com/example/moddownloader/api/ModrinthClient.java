@@ -100,9 +100,12 @@ public final class ModrinthClient implements ModApiClient {
 
     private String buildFacets(SearchCriteria criteria) {
         List<String> groups = new ArrayList<>();
-        groups.add("[\"project_type:mod\"]");
+        groups.add("[\"project_type:" + criteria.safeContentType().modrinthType() + "\"]");
         if (criteria.hasLoader()) {
             groups.add("[\"categories:" + criteria.loader().apiName() + "\"]");
+        }
+        if (criteria.safeCategory().isFiltered()) {
+            groups.add("[\"categories:" + criteria.safeCategory().modrinthCategory() + "\"]");
         }
         if (criteria.hasMinecraftVersion()) {
             groups.add("[\"versions:" + criteria.minecraftVersion() + "\"]");

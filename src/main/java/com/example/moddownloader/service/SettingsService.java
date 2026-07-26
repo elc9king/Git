@@ -29,6 +29,8 @@ public final class SettingsService {
         }
         AppSettings settings = new AppSettings();
         MinecraftLocator.detectModsFolder().ifPresent(path -> settings.setDownloadFolder(path.toString()));
+        MinecraftLocator.detectShaderFolder().ifPresent(path -> settings.setShaderFolder(path.toString()));
+        MinecraftLocator.detectResourcePackFolder().ifPresent(path -> settings.setResourcePackFolder(path.toString()));
         return settings;
     }
 

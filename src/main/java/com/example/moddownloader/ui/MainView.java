@@ -2,6 +2,8 @@ package com.example.moddownloader.ui;
 
 import com.example.moddownloader.api.ApiException;
 import com.example.moddownloader.model.AppSettings;
+import com.example.moddownloader.model.CategoryOption;
+import com.example.moddownloader.model.ContentType;
 import com.example.moddownloader.model.DownloadCandidate;
 import com.example.moddownloader.model.DownloadTaskInfo;
 import com.example.moddownloader.model.FavoriteEntry;
@@ -13,6 +15,8 @@ import com.example.moddownloader.model.ModSource;
 import com.example.moddownloader.model.SearchCriteria;
 import com.example.moddownloader.model.UpdateEntry;
 import com.example.moddownloader.service.DownloadService;
+import com.example.moddownloader.ui.AsyncImageView;
+import com.example.moddownloader.service.ImageCache;
 import com.example.moddownloader.service.SearchService;
 import com.example.moddownloader.service.SettingsService;
 import com.example.moddownloader.service.UpdateChecker;
@@ -22,14 +26,17 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
 import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Separator;
@@ -57,8 +64,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class MainView {
     private static final List<String> COMMON_VERSIONS = List.of(
@@ -85,10 +95,15 @@ public final class MainView {
     private final PasswordField curseKeyField = new PasswordField();
     private final Label statusLabel = new Label("Ready");
     private final Button searchButton = new Button("Search");
+    private final ToggleRail toggleRail = new ToggleRail();
+    private final Map<String, Image> iconCache = new ConcurrentHashMap<>();
+    private ContentType selectedContentType = settings.getContentType();
+    private CategoryOption selectedCategory = settings.getCategory();
 
     public MainView(Stage stage) {
         this.stage = stage;
         applySettings();
+        Platform.runLater(this::runSearch);
         stage.setOnCloseRequest(event -> {
             persistQuietly();
             searchService.close();
@@ -150,6 +165,8 @@ public final class MainView {
     }
 
     private Parent searchPane() {
+        BorderPane pane = new BorderPane();
+        pane.setLeft(sideRail());
         ListView<ModResult> list = new ListView<>(results);
         list.setPlaceholder(new Label("Search for a mod to get started."));
         list.setCellFactory(view -> new ListCell<>() {
@@ -160,56 +177,136 @@ public final class MainView {
                 setGraphic(empty || mod == null ? null : resultRow(mod));
             }
         });
-        return padded(list);
+        pane.setCenter(list);
+        return padded(pane);
     }
 
-    private Parent resultRow(ModResult mod) {
-        ImageView icon = new ImageView();
-        icon.setFitWidth(62);
-        icon.setFitHeight(62);
-        icon.getStyleClass().add("mod-icon");
-        if (!mod.iconUrl().isBlank()) {
-            icon.setImage(new Image(mod.iconUrl(), true));
+    private Parent sideRail() {
+        VBox contentTypes = new VBox(8);
+        for (ContentType type : ContentType.values()) {
+            Button button = railButton(type.toString(), selectedContentType == type);
+            button.setOnAction(event -> {
+                selectedContentType = type;
+                persistFilters();
+                runSearch();
+            });
+            contentTypes.getChildren().add(button);
+            toggleRail.contentButtons().put(type, button);
         }
 
-        Label title = new Label(mod.title());
-        title.getStyleClass().add("item-title");
-        Label meta = new Label(mod.source() + " | " + mod.author() + " | " + compactDownloads(mod.downloads()) + " downloads");
-        meta.getStyleClass().add("muted");
-        Label description = new Label(mod.description());
-        description.setWrapText(true);
-        description.getStyleClass().add("result-description");
-        HBox tags = new HBox(8, pill(mod.source().toString()), pill(compactDownloads(mod.downloads()) + " downloads"));
-        if (!mod.sourceUrl().isBlank()) {
-            tags.getChildren().add(pill("Source available"));
+        Label categoryLabel = new Label("Categories");
+        categoryLabel.getStyleClass().add("rail-heading");
+        VBox categories = new VBox(8);
+        for (CategoryOption category : CategoryOption.values()) {
+            Button button = railButton(category.toString(), selectedCategory == category);
+            button.setOnAction(event -> {
+                selectedCategory = category;
+                persistFilters();
+                runSearch();
+            });
+            categories.getChildren().add(button);
+            toggleRail.categoryButtons().put(category, button);
         }
-        if (looksInstalled(mod)) {
-            tags.getChildren().add(pill("Installed"));
-        }
 
-        VBox text = new VBox(7, title, meta, description, tags);
-        HBox.setHgrow(text, Priority.ALWAYS);
-
-        Button favorite = iconButton("+", "Add to favorites");
-        favorite.setOnAction(event -> addFavorite(mod));
-        Button details = new Button("Details");
-        details.setOnAction(event -> showDetails(mod));
-        Button open = iconButton("Open", "Open project page");
-        open.setOnAction(event -> openUrl(mod.projectUrl()));
-        Button copy = iconButton("Copy", "Copy project link");
-        copy.setOnAction(event -> copyText(mod.projectUrl(), "Project link copied."));
-        Button download = new Button("Download");
-        download.getStyleClass().add("primary-button");
-        download.setOnAction(event -> queueDownload(mod));
-
-        HBox actions = new HBox(8, favorite, details, open, copy, download);
-        actions.setAlignment(Pos.CENTER_RIGHT);
-        HBox row = new HBox(14, icon, text, actions);
-        row.setAlignment(Pos.CENTER_LEFT);
-        row.getStyleClass().add("result-row");
-        return row;
+        VBox rail = new VBox(16, contentTypes, categoryLabel, categories);
+        rail.getStyleClass().add("side-rail");
+        rail.setMinWidth(170);
+        return rail;
     }
 
+    private Button railButton(String text, boolean selected) {
+        Button button = new Button(text);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.getStyleClass().add("rail-button");
+        if (selected) {
+            button.getStyleClass().add("selected");
+        }
+        return button;
+    }
+
+       private Parent resultRow(ModResult mod) {
+
+    ImageView icon;
+
+    if (!mod.iconUrl().isBlank()) {
+        icon = new AsyncImageView(mod.iconUrl());
+    } else {
+        icon = new ImageView();
+    }
+
+    icon.setFitWidth(62);
+    icon.setFitHeight(62);
+    icon.getStyleClass().add("mod-icon");
+
+    Label title = new Label(mod.title());
+    title.getStyleClass().add("item-title");
+
+    Label meta = new Label(
+            mod.source() + " | " +
+            mod.author() + " | " +
+            compactDownloads(mod.downloads()) + " downloads"
+    );
+    meta.getStyleClass().add("muted");
+
+    Label description = new Label(mod.description());
+    description.setWrapText(true);
+    description.setMaxWidth(500);
+    description.getStyleClass().add("result-description");
+
+    HBox tags = new HBox(
+            8,
+            pill(mod.source().toString()),
+            pill(compactDownloads(mod.downloads()) + " downloads")
+    );
+
+    if (!mod.sourceUrl().isBlank()) {
+        tags.getChildren().add(pill("Source available"));
+    }
+
+    if (looksInstalled(mod)) {
+        tags.getChildren().add(pill("Installed"));
+    }
+
+    VBox text = new VBox(7, title, meta, description, tags);
+    HBox.setHgrow(text, Priority.ALWAYS);
+
+    Button favorite = iconButton("⭐", "Add to favorites");
+favorite.setOnAction(event -> addFavorite(mod));
+
+Button details = new Button("Details");
+details.setOnAction(event -> showDetails(mod));
+
+Button download = new Button("⬇ Download");
+download.getStyleClass().add("primary-button");
+download.setOnAction(event -> queueDownload(mod));
+
+Button more = new Button("⋮");
+
+ContextMenu menu = new ContextMenu();
+
+MenuItem openItem = new MenuItem("Open project page");
+openItem.setOnAction(e -> openUrl(mod.projectUrl()));
+
+MenuItem copyItem = new MenuItem("Copy project link");
+copyItem.setOnAction(e -> copyText(mod.projectUrl(), "Project link copied."));
+
+menu.getItems().addAll(openItem, copyItem);
+
+more.setOnAction(e ->
+        menu.show(more, Side.BOTTOM, 0, 0));
+
+HBox actions = new HBox(8, favorite, details, download, more);
+actions.setAlignment(Pos.CENTER_RIGHT);
+actions.setFillHeight(false);
+actions.setMinWidth(Region.USE_PREF_SIZE);
+
+    HBox row = new HBox(14, icon, text, actions);
+    row.setFillHeight(true);
+    row.setAlignment(Pos.CENTER_LEFT);
+    row.getStyleClass().add("result-row");
+
+    return row;
+}
     private Label pill(String text) {
         Label label = new Label(text);
         label.getStyleClass().add("pill");
@@ -267,16 +364,44 @@ public final class MainView {
                 title.getStyleClass().add("item-title");
                 Label meta = new Label(favorite.source());
                 meta.getStyleClass().add("muted");
-                Button open = iconButton("Open", "Open project page");
-                open.setOnAction(event -> openUrl(favorite.projectUrl()));
-                Button remove = iconButton("X", "Remove favorite");
-                remove.setOnAction(event -> {
-                    favorites.remove(favorite);
-                    persistQuietly();
-                });
-                Region spacer = new Region();
-                HBox.setHgrow(spacer, Priority.ALWAYS);
-                setGraphic(new HBox(12, new VBox(4, title, meta), spacer, open, remove));
+                Button open = iconButton("🌐", "Open project page");
+open.setOnAction(event -> openUrl(favorite.projectUrl()));
+
+Button download = new Button("⬇ Download");
+download.getStyleClass().add("primary-button");
+download.setOnAction(event -> {
+    System.out.println("Clicked: " + favorite.modId());
+
+    results.stream()
+            .filter(mod -> mod.id().equals(favorite.modId()))
+            .findFirst()
+            .ifPresentOrElse(
+                    mod -> {
+                        System.out.println("Found!");
+                        queueDownload(mod);
+                    },
+                    () -> {
+                        System.out.println("Not found");
+                    });
+});
+
+Button remove = iconButton("🗑", "Remove favorite");
+remove.setOnAction(event -> {
+    favorites.remove(favorite);
+    persistQuietly();
+});
+
+Region spacer = new Region();
+HBox.setHgrow(spacer, Priority.ALWAYS);
+
+setGraphic(new HBox(
+        12,
+        new VBox(4, title, meta),
+        spacer,
+        open,
+        download,
+        remove
+));
             }
         });
         return padded(list);
@@ -343,21 +468,37 @@ public final class MainView {
 
     private Parent settingsPane() {
         folderField.setEditable(false);
+        TextField shaderFolderField = new TextField(settings.getShaderFolder() == null ? "" : settings.getShaderFolder());
+        TextField resourcePackFolderField = new TextField(settings.getResourcePackFolder() == null ? "" : settings.getResourcePackFolder());
+        shaderFolderField.setEditable(false);
+        resourcePackFolderField.setEditable(false);
         Button choose = new Button("Choose folder");
         choose.setOnAction(event -> chooseFolder());
         Button open = new Button("Open folder");
         open.setOnAction(event -> openSelectedFolder());
+        Button chooseShaders = new Button("Choose shaders");
+        chooseShaders.setOnAction(event -> chooseSpecificFolder(shaderFolderField, ContentType.SHADERS));
+        Button openShaders = new Button("Open shaders");
+        openShaders.setOnAction(event -> openFolder(shaderFolderField.getText()));
+        Button choosePacks = new Button("Choose packs");
+        choosePacks.setOnAction(event -> chooseSpecificFolder(resourcePackFolderField, ContentType.RESOURCE_PACKS));
+        Button openPacks = new Button("Open packs");
+        openPacks.setOnAction(event -> openFolder(resourcePackFolderField.getText()));
         Button save = new Button("Save settings");
         save.getStyleClass().add("primary-button");
-        save.setOnAction(event -> saveSettings());
+        save.setOnAction(event -> saveSettings(shaderFolderField.getText(), resourcePackFolderField.getText()));
         curseKeyField.setPromptText("CurseForge API key");
 
         VBox box = new VBox(14,
-                fieldGroup("Download folder", new HBox(10, folderField, choose, open)),
+                fieldGroup("Mods folder", new HBox(10, folderField, choose, open)),
+                fieldGroup("Shaders folder", new HBox(10, shaderFolderField, chooseShaders, openShaders)),
+                fieldGroup("Resource packs folder", new HBox(10, resourcePackFolderField, choosePacks, openPacks)),
                 new Separator(),
                 fieldGroup("CurseForge API key", curseKeyField),
                 save);
         HBox.setHgrow(folderField, Priority.ALWAYS);
+        HBox.setHgrow(shaderFolderField, Priority.ALWAYS);
+        HBox.setHgrow(resourcePackFolderField, Priority.ALWAYS);
         box.getStyleClass().add("settings-card");
         return padded(box);
     }
@@ -392,6 +533,7 @@ public final class MainView {
                         showError("Search failed", rootCause(throwable).getMessage());
                     } else {
                         results.setAll(found);
+                        refreshRailSelection();
                     }
                 }));
     }
@@ -536,8 +678,14 @@ public final class MainView {
     }
 
     private void saveSettings() {
+        saveSettings(settings.getShaderFolder(), settings.getResourcePackFolder());
+    }
+
+    private void saveSettings(String shaderFolder, String resourcePackFolder) {
         persistFilters();
         settings.setDownloadFolder(folderField.getText());
+        settings.setShaderFolder(shaderFolder);
+        settings.setResourcePackFolder(resourcePackFolder);
         settings.setCurseForgeApiKey(curseKeyField.getText());
         try {
             settingsService.save(settings);
@@ -551,12 +699,16 @@ public final class MainView {
         settings.setMinecraftVersion(versionValue());
         settings.setLoader(loaderBox.getValue());
         settings.setSource(sourceBox.getValue());
+        settings.setContentType(selectedContentType);
+        settings.setCategory(selectedCategory);
     }
 
     private void persistQuietly() {
         settings.setFavorites(List.copyOf(favorites));
         settings.setHistory(List.copyOf(history));
         settings.setDownloadFolder(folderField.getText());
+        settings.setContentType(selectedContentType);
+        settings.setCategory(selectedCategory);
         settings.setCurseForgeApiKey(curseKeyField.getText());
         persistFilters();
         try {
@@ -575,7 +727,8 @@ public final class MainView {
     }
 
     private SearchCriteria currentCriteria() {
-        return new SearchCriteria(searchField.getText(), versionValue(), loaderBox.getValue(), sourceBox.getValue(), 30);
+        return new SearchCriteria(searchField.getText(), versionValue(), loaderBox.getValue(), sourceBox.getValue(),
+                selectedContentType, selectedCategory, 30);
     }
 
     private String versionValue() {
@@ -583,7 +736,12 @@ public final class MainView {
     }
 
     private Path selectedFolder() {
-        return folderField.getText() == null || folderField.getText().isBlank() ? null : Path.of(folderField.getText());
+        String folder = switch (selectedContentType) {
+            case MODS -> folderField.getText();
+            case SHADERS -> settings.getShaderFolder();
+            case RESOURCE_PACKS -> settings.getResourcePackFolder();
+        };
+        return folder == null || folder.isBlank() ? null : Path.of(folder);
     }
 
     private Button iconButton(String text, String tooltip) {
@@ -639,6 +797,42 @@ public final class MainView {
         }
     }
 
+    private void chooseSpecificFolder(TextField field, ContentType type) {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Choose " + type + " folder");
+        Path current = field.getText() == null || field.getText().isBlank() ? null : Path.of(field.getText());
+        if (current != null && current.toFile().isDirectory()) {
+            chooser.setInitialDirectory(current.toFile());
+        }
+        var folder = chooser.showDialog(stage);
+        if (folder != null) {
+            field.setText(folder.toPath().toString());
+            if (type == ContentType.SHADERS) {
+                settings.setShaderFolder(field.getText());
+            } else if (type == ContentType.RESOURCE_PACKS) {
+                settings.setResourcePackFolder(field.getText());
+            }
+            persistQuietly();
+        }
+    }
+
+    private void openFolder(String folder) {
+        if (folder == null || folder.isBlank()) {
+            showError("Folder unavailable", "Choose a valid folder first.");
+            return;
+        }
+        Path path = Path.of(folder);
+        if (!Files.isDirectory(path)) {
+            showError("Folder unavailable", "Choose a valid folder first.");
+            return;
+        }
+        try {
+            Desktop.getDesktop().open(path.toFile());
+        } catch (Exception e) {
+            showError("Could not open folder", e.getMessage());
+        }
+    }
+
     private void copyText(String text, String message) {
         if (text == null || text.isBlank()) {
             return;
@@ -684,6 +878,27 @@ public final class MainView {
         }
     }
 
+    private Image cachedIcon(String url) {
+
+    return iconCache.computeIfAbsent(
+            url,
+            ImageCache::load
+    );
+
+    }
+
+    private void refreshRailSelection() {
+        toggleRail.contentButtons().forEach((type, button) -> setSelected(button, type == selectedContentType));
+        toggleRail.categoryButtons().forEach((category, button) -> setSelected(button, category == selectedCategory));
+    }
+
+    private void setSelected(Button button, boolean selected) {
+        button.getStyleClass().remove("selected");
+        if (selected) {
+            button.getStyleClass().add("selected");
+        }
+    }
+
     private String installToken(String value) {
         if (value == null) {
             return "";
@@ -703,5 +918,14 @@ public final class MainView {
         return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
                 .withZone(ZoneId.systemDefault())
                 .format(instant);
+    }
+
+    private record ToggleRail(
+            Map<ContentType, Button> contentButtons,
+            Map<CategoryOption, Button> categoryButtons
+    ) {
+        ToggleRail() {
+            this(new HashMap<>(), new HashMap<>());
+        }
     }
 }
